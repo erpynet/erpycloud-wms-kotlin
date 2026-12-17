@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERPyCloud · Almacén demo</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:500px;color:#182230;background:#e6edf5;font:16px/1.4 'Segoe UI',sans-serif}
+header,nav,.line,button{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{background:#182230;color:white;padding:12px 16px;position:sticky;top:0;z-index:2;font-size:14px}
+header button{background:#26394c;color:#94ffca;padding:8px;font-size:14px}
+main{background:#f4f6f9;padding:16px;min-height:90dvh;padding-bottom:95px}
+nav{position:fixed;bottom:0;width:min(100%,500px);background:white;padding:5px;border-top:1px solid #ccd6e0}
+nav button{flex:1;flex-direction:column;gap:2px;font-size:13px;padding:6px;border:none}
+button,input,select{font:inherit;border:1px solid #b8c8d8;border-radius:12px;background:white;color:#15466f;min-height:50px;padding:12px;max-width:100%}
+button{font-weight:650;cursor:pointer;justify-content:center}
+main button,input,select{width:100%;margin:5px 0}
+button:hover,[aria-pressed=true],nav .active{background:#deedff;color:#004989;border-color:#056ac8}
+.primary,.primary:hover{background:#056ac8;color:white;border-color:#056ac8}
+.task{justify-content:flex-start;gap:14px;text-align:left;padding:16px;color:#182230}
+.task.primary{color:white}
+svg{width:23px;height:23px;flex:none}
+.task svg{width:32px;height:32px}
+.task span{flex:1;font-size:18px}
+.task small{display:block;font-weight:400;color:inherit;margin-top:3px}
+h1{font-size:26px;letter-spacing:-.6px;margin:8px 0 14px}h2{font-size:18px;margin:12px 0 5px}p{margin:8px 0}
+article,details{background:white;border-radius:16px;border:1px solid #dae3eb;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:650;min-height:48px;padding:6px 0}
+label{display:block;margin:9px 0;font-weight:600}
+small,.sub{font-size:14px;color:#465c71}
+.warn,.ok,.bad{border-radius:10px;padding:10px;font-size:14px;background:#fff1cf;color:#694100}
+.ok{background:#d9f8e9;color:#075235}.bad{background:#ffe8e6;color:#942323}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-size:clamp(12px,3.6vw,14px);margin-top:8px;background:#f1f6fa;padding:8px 0;border-radius:10px}
+.stats b{display:block;font-size:19px}.stats span:last-child{color:#04603d}
+:focus-visible{outline:3px solid #bf6000;outline-offset:2px}
+hr{border:0;border-top:1px solid #dde5ed;margin:14px 0}
+em{color:#24c575;font-style:normal;font-weight:700;letter-spacing:1px}
+img{max-width:100%}input,select{font-weight:400;color:#182230}
+@media(max-width:355px){main,article,details{padding:10px}main{padding-bottom:92px}button{padding:8px}header{padding:8px;font-size:13px}}
+</style>
+<header></header><main></main><nav></nav>
+<script>
+'use strict'
+const $=s=>document.querySelector(s)
+const icons={
+ home:'M3 11L12 3L21 11V21H15V14H9V21H3Z',
+ box:'M3 7L12 2L21 7V17L12 22L3 17Z M3 7L12 12L21 7M12 12V22M7 5L16 10',
+ scan:'M3 8V3H8M16 3H21V8M21 16V21H16M8 21H3V16M6 8V16M10 8V16M14 8V16M18 8V16',
+ move:'M3 7H21L16 2M21 17H3L8 22',
+ queue:'M3 4H21V20H3Z M3 14H8L10 17H14L16 14H21M12 6V12M9 9L12 12L15 9',
+ more:'M3 6H21M3 12H21M3 18H21',next:'M4 12H20M14 6L20 12L14 18',back:'M20 12H4M10 6L4 12L10 18',
+ find:'M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L22 22',check:'M3 12L9 18L21 5'}
+function icon(k){return k?'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[k]+'"/></svg>':''}
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const btn=(a,t,i='',c='',attr='')=>'<button data-a="'+a+'" class="'+c+'" '+attr+'>'+icon(i)+t+'</button>'
+const task=(a,t,d,i,c='')=>btn(a,'<span>'+t+'<small>'+d+'</small></span>›',i,'task '+c)
+const title=t=>'<h1>'+t+'</h1>'
+const card=t=>'<article>'+t+'</article>'
+const field=(k,t,v='',type='text')=>'<label>'+t+'<input id="'+k+'" type="'+type+'" value="'+esc(v)+'" autocomplete="off"></label>'
+const select=(k,t,arr,v)=>'<label>'+t+'<select id="'+k+'">'+arr.map(([x,y])=>'<option value="'+x+'" '+(x==v?'selected':'')+'>'+y+'</option>').join('')+'</select></label>'
+const products=['Detergente azul 1 L','Detergente blanco 500 ml','Jabón en caja']
+const bars=['7750001000012','7750001000029','7750001000036']
+const units=['botellas','botellas','cajas']
+const stores=['Principal','Anexo','Norte']
+const places={'A-01-01':0,'A-01-02':0,'B-03-01':0,'A-04-01':0,'D-02-01':1,'N-02-01':2}
+const rows=[
+ [0,'A-01-01','L-2601','30/03/27',32,8,24],
+ [1,'A-01-01','L-2605','30/04/27',14,3,11],
+ [0,'A-01-02','L-2602','30/06/27',18,2,16],
+ [0,'D-02-01','L-2603','31/08/27',24,4,20],
+ [0,'N-02-01','L-2604','31/10/27',20,3,17],
+ [2,'B-03-01','L-2610','31/12/27',9,1,8]]
+const totals=[[[50,10,40],[24,4,20],[20,3,17]],[[14,3,11]],[[9,1,8]]]
+const code=p=>'PRD-00'+(+p+1)
+const locationName=l=>stores[places[l]]+' · '+l
+const stats=v=>'<div class="stats">'+['Físico','Reservado','Disponible'].map((n,i)=>'<span><b>'+v[i]+'</b>'+n+'</span>').join('')+'</div>'
+let view='login',online=true,warehouse=0,globalAccess=true,all=false,mode='product',q='',result='',msg='',step=0,m,loading=false,photo={},codes=[],historyType='Todos',timer
+let queue=[],storage=true,lastRead=''
+try{queue=JSON.parse(localStorage.getItem('wmsDemoV2')||'[]')}catch{storage=false}
+function persist(){try{localStorage.setItem('wmsDemoV2',JSON.stringify(queue))}catch{storage=false}}
+const local=()=>Object.keys(places).filter(l=>places[l]<2)
+const scope=()=>Object.keys(places).filter(l=>all||places[l]<2)
+const notices=()=>online?'':'<p class="warn">Sin conexión · Copia del 17/12/2026, 09:41 (Lima). El saldo podría haber cambiado.</p>'
+const tabs=(items,active)=>'<div class="line">'+items.map(([a,t])=>btn(a,t,'','','aria-pressed="'+(a===active)+'"')).join('')+'</div>'
+const inputScan=()=>field('query',mode==='location'?'Código de ubicación':mode==='product'?'Nombre o código':'Código de producto o ubicación',q)+
+ '<div class="line">'+btn('search','Buscar','find','primary')+btn('camera','Cámara','scan')+'</div>'
+function stock(){
+ let h=title(mode==='scan'?'Escanear':'Consultar stock')
+ if(mode!=='scan')h+=tabs([['product','Producto'],['location','Ubicación']],mode)
+ h+=inputScan()
+ if(mode==='location')h+=select('place','O elige una ubicación',[['','Seleccionar…'],...scope().map(l=>[l,locationName(l)])],result)
+ if(mode!=='scan'&&globalAccess&&online)h+=tabs([['branch','Mi sucursal'],['all','Toda la empresa']],all?'all':'branch')
+ if(loading)return h+'<p role="status">Buscando…</p>'
+ if(result==='')return h+(msg?'':'<p class="sub">Prueba con PRD-001 o A-01-01 según la búsqueda.</p>')
+ if(Array.isArray(result))return h+'<h2>Elige el producto</h2>'+result.map(p=>btn('pick:'+p,products[p])).join('')
+ if(mode==='location'){
+ let list=rows.filter(r=>r[1]===result)
+ return h+'<h2>'+locationName(result)+'</h2>'+(list.length?list.map(r=>card('<b>'+products[r[0]]+'</b><br>'+detail(r)+btn('pick:'+r[0],'Ver por almacén','box'))).join(''):card('Ubicación vacía. No hay productos registrados.'))
+ }
+ return h+'<h2>'+products[result]+'</h2><small>'+code(result)+' · '+units[result]+' · '+(online?'Consulta demo en línea':'Copia guardada')+'</small>'+
+ totals[result].map((v,w)=>w===2&&!all?'':'<details><summary>Almacén '+stores[w]+stats(v)+'</summary>'+rows.filter(r=>r[0]==result&&places[r[1]]===w).map(r=>'<hr><b>'+r[1]+'</b><br>'+detail(r)).join('')+'</details>').join('')+
+ '<details><summary>¿Qué cantidad puedo usar?</summary>El físico incluye lo reservado para otros pedidos. Consulta la columna Disponible.</details>'+btn('history','Historial de movimientos','queue')
+}
+const detail=r=>'Lote '+r[2]+' · Vence '+r[3]+'<br><small>'+units[r[0]]+'</small>'+stats(r.slice(4))
+function search(raw){
+ clearTimeout(timer)
+ q=raw.trim().toUpperCase()
+ const l=scope().includes(q),ids=products.map((_,i)=>i).filter(i=>[bars[i],code(i)].includes(q)||mode==='product'&&products[i].toUpperCase().includes(q)||codes.some(c=>c.p===i&&c.bar===q))
+ if(!q||mode==='location'&&!l||mode!=='location'&&!ids.length&&!(l&&mode==='scan')){
+ result='';msg=!q?'Escribe un código o elígelo con Cámara.':'Código desconocido o fuera del alcance. Revisa la etiqueta o escribe el código completo.';return render()}
+ const value=l&&mode!=='product'?q:ids.length===1?ids[0]:ids
+ if(result===value||lastRead===q&&mode!=='scan'&&!Array.isArray(value)){
+   result=value;loading=false;msg='Lectura repetida. Se mantiene una sola consulta.';return render()
+ }
+ lastRead=q
+ mode=typeof value==='string'?'location':'product'
+ loading=true;result='';render()
+ timer=setTimeout(()=>{loading=false;result=value;render()},180)
+}
+const source=()=>rows.filter(r=>r[1]===m.origin)
+const locOptions=ls=>ls.map(l=>[l,locationName(l)])
+const amount=(k,p,v)=>field(k,'Cantidad en '+units[p],v,'number')
+function summary(d){
+ const r=rows[d.row]
+ return '<b>Sale · '+d.qty+' '+units[r[0]]+'</b><p>'+products[r[0]]+'<br>'+locationName(d.origin)+' · '+r[2]+'</p><hr><b>Entra · '+(d.swap?d.receive:d.qty)+' '+units[d.swap?d.b:r[0]]+'</b><p>'+products[d.swap?d.b:r[0]]+'<br>'+locationName(d.dest)+' · '+esc(d.lot)+'</p>'
+}
+function move(){
+ const r=rows[m.row]
+ let h=title(m.swap?'Intercambiar productos':'Mover mercadería')+'<small>Paso '+(step+1)+' de 4</small><h2>'+['¿De dónde sale?','¿Qué sale?','¿Qué entra y dónde?','Revisa antes de guardar'][step]+'</h2>'
+ if(step===0)h+=select('origin','Almacén y ubicación',locOptions(local().filter(l=>rows.some(r=>r[1]===l))),m.origin)
+ if(step===1)h+=card(locationName(m.origin)+select('row','Producto y lote',source().map(x=>[rows.indexOf(x),products[x[0]]+' · '+x[2]]),m.row)+'Vence '+r[3]+' · '+r[6]+' '+units[r[0]]+' disponibles'+amount('qty',r[0],m.qty))
+ if(step===2)h+=(m.swap?select('b','Producto que recibes',products.map((p,i)=>[i,p]).filter(([i])=>i!==r[0]),m.b)+amount('receive',m.b,m.receive):card(products[r[0]]+' · '+m.qty+' '+units[r[0]]))+
+ select('dest','Almacén y ubicación de destino',locOptions(local()),m.dest)+field('lot','Lote de destino',m.lot)
+ if(step===3)h+=card(summary(m))+'<p class="warn">'+(m.swap?'Se revisarán las dos partes juntas. ':'')+'Quedará pendiente hasta que el servidor responda.</p>'
+ return h+(step<3?btn('next','Continuar','next','primary'):btn('pending','Dejar pendiente de envío','queue','primary'))+
+ (step?btn('back','Volver y corregir','back'):'')+btn('draft','Guardar borrador','box')
+}
+const names=['Borrador local','Pendiente de envío','Confirmado por servidor · demo','Rechazado · demo']
+function inbox(){
+ return title('Bandeja')+(storage?'':'<p class="warn">Almacenamiento bloqueado. Solo se conserva esta sesión.</p>')+
+ (queue.length?queue.map(d=>card('<b>'+(d.swap?'Intercambio':'Transferencia')+' · '+d.id+'</b><p class="'+['sub','warn','ok','bad'][d.status]+'">'+names[d.status]+'</p>'+
+ (d.status?summary(d):locationName(d.origin))+
+ (d.status===0?btn('edit:'+d.id,'Continuar borrador','next'):d.status===3?'<p>El lote ya no está disponible. Revisa el origen.</p>'+btn('edit:'+d.id,'Preparar corrección','back'):d.status===1&&online?'<details><summary>Simular envío</summary>'+btn('accept:'+d.id,'Simular confirmación','check')+btn('reject:'+d.id,'Simular rechazo')+btn('retry:'+d.id,'Simular corte de red')+'</details>':''))).join(''):card('Aún no hay operaciones. Aquí encontrarás tus borradores y envíos.'))
+}
+const future=[
+ ['Recibir mercadería','Compara el documento con producto, presentación, lote, vencimiento y cantidad recibida. Revisa diferencias antes de ingresar.'],
+ ['Preparar pedido (picking)','Lee la ubicación y el lote sugeridos. Comprueba la cantidad y registra faltantes.'],
+ ['Contar existencias','Cuenta por ubicación sin ver el saldo esperado. Revisa diferencias antes de ajustar.'],
+ ['Separar dañados','Identifica el lote, la cantidad y el motivo para ponerlo en cuarentena.'],
+ ['Etiquetas','Elige producto, ubicación o lote. Revisa el código antes de imprimir.'],
+ ['Auditoría','Revisa quién realizó cada operación, cuándo y desde qué equipo. Los intercambios muestran ambas referencias.']]
+function page(){
+ switch(view){
+ case 'login':return title('ERPyCloud WMS')+card('<h2>Acceso de demostración</h2><p>Operador demo · Empresa Demo</p>Datos ficticios. Sin conexión al ERP.'+btn('context','Entrar a la demo','next','primary'))
+ case 'context':return title('Lugar de trabajo')+card('Empresa Demo · Sucursal Centro'+select('warehouse','Almacén',[[0,'Principal'],[1,'Anexo']],warehouse)+select('access','Permiso de consulta demo',[[1,'Empresa autorizada'],[0,'Solo mi sucursal']],+globalAccess)+btn('apply','Usar este almacén','check','primary'))
+ case 'home':return '<small>Operador demo</small>'+title('¿Qué necesitas hacer?')+task('product','Consultar stock','Por producto o ubicación','box','primary')+task('scan','Escanear','Leer un código o escribirlo','scan')+task('new','Mover mercadería','Preparar una transferencia','move')+'<h2>Mi trabajo</h2>'+task('queue','Bandeja',queue.filter(d=>d.status===1).length+' pendientes de envío','queue')
+ case 'stock':return stock()
+ case 'camera':return title('Cámara simulada')+'<p>Elige una lectura de ejemplo.</p>'+(mode!=='location'?bars.map((b,i)=>btn('read:'+b,products[i],'scan')).join(''):'')+(mode!=='product'?scope().map(l=>btn('read:'+l,locationName(l),'scan')).join(''):'')+btn('read:???','Etiqueta dañada')+btn('manual','Sin permiso o poca luz · Escribir','back')
+ case 'move':return move()
+ case 'queue':return inbox()
+ case 'more':return title('Más tareas')+btn('context','Lugar de trabajo','home')+'<h2>Próxima etapa · Demo</h2>'+btn('catalog','Códigos y fotos','scan')+btn('history','Historial (kárdex)','queue')+btn('swap','Intercambiar productos','move')+'<h2>Fases futuras</h2>'+future.map(([t,d])=>'<details><summary>'+t+'</summary>'+d+'</details>').join('')+btn('login','Salir de la demo','back')
+ case 'catalog':case 'history':{
+ let p=Number.isInteger(result)?result:0
+ let head=title(view==='catalog'?'Códigos y fotos':'Historial de movimientos')+select('item','Producto',products.map((t,i)=>[i,t]),p)
+ if(view==='history')return head+select('filter','Movimiento',['Todos','Entradas','Salidas'].map(t=>[t,t]),historyType)+(p===0?[['Entradas','16/12 · Anexo · +12 botellas'],['Salidas','17/12 · Principal · −4 botellas']].filter(([t])=>historyType==='Todos'||historyType===t).map(([t,d])=>card(t+' · '+d)).join(''):card('Sin movimientos en esta muestra.'))
+ return head+card(units[p]+' · '+bars[p]+codes.filter(c=>c.p===p).map(c=>'<p>'+units[p]+' · '+esc(c.bar)+'</p>').join('')+field('extra','Otro código para esta presentación')+btn('add','Asociar en esta sesión','scan','primary'))+card('<label>Foto local de esta sesión<input id="photo" type="file" accept="image/*" capture="environment"></label>'+(photo[p]?'<img alt="Vista previa" src="'+photo[p]+'">'+btn('remove','Quitar foto'):'Sin foto'))
+ }
+}
+}
+function render(){
+ const inside=!['login','context'].includes(view)
+ $('header').innerHTML='<div><em>DEMO</em> · Empresa Demo<br>Centro · Almacén '+stores[warehouse]+'</div>'+btn('net',online?'● En línea':'○ Sin conexión')
+ $('main').innerHTML=(inside?notices():'')+page()+'<div role="alert"></div>'
+ $('nav').innerHTML=inside?[['home','Inicio'],['scan','Escanear'],['queue','Bandeja'],['more','Más']].map(([a,t])=>btn(a,t,a,view===a?'active':'')).join(''):''
+ $('nav').hidden=!inside
+ const f=$('#query')
+ if(f){f.focus({preventScroll:true});f.select()}
+ if(msg){let el=$('[role=alert]');el.textContent=msg;el.className='warn';$('main').prepend(el)}
+ window.scrollTo(0,0)
+}
+function start(swap){
+ const r=rows.find(x=>places[x[1]]===warehouse)
+ m={swap,origin:r[1],row:rows.indexOf(r),qty:'',dest:warehouse?'A-01-01':'D-02-01',lot:swap?'':r[2],b:1,receive:''}
+ step=0;view='move'
+}
+function resetRow(i){
+ m.row=+i;m.qty='';m.b=rows[i][0]===0?1:0;m.receive='';m.lot=m.swap?'':rows[i][2]
+}
+document.oninput=e=>{
+ const {id,value}=e.target
+ if(['lot','qty','receive'].includes(id))m[id]=value
+ if(id==='query'){q=value;result='';clearTimeout(timer);loading=false;msg=''
+ const input=e.target,pos=input.selectionStart
+ if($('main h2, main details, main article, main .warn[role=alert], main [role=status]')){render();$('#query').setSelectionRange(pos,pos)}}
+}
+document.onchange=e=>{
+ const {id,value,files}=e.target
+ msg=''
+ switch(id){
+ case 'place':if(value)return search(value);result='';q='';break
+ case 'origin':m.origin=value;resetRow(rows.indexOf(source()[0]));break
+ case 'row':resetRow(value);break
+ case 'b':m.b=+value;m.receive='';m.lot='';break
+ case 'dest':m.dest=value;break
+ case 'item':result=+value;break
+ case 'filter':historyType=value;break
+ case 'photo':if(files[0])photo[result]=URL.createObjectURL(files[0]);break
+ default:return
+ }render()
+}
+document.onkeydown=e=>{
+ if(e.key==='Enter'&&['query','extra'].includes(e.target.id)){
+ e.preventDefault();if(!e.repeat)act(e.target.id==='query'?'search':'add')
+ }}
+document.onclick=e=>{const b=e.target.closest('button');if(b)act(b.dataset.a)}
+function act(action){
+ clearTimeout(timer);loading=false;msg=''
+ const [a,v]=action.split(':'),d=queue.find(x=>x.id==v)
+ switch(a){
+ case 'net':online=!online;if(!online){all=false;if(places[result]===2){q='';result=''}}break
+ case 'apply':warehouse=+$('#warehouse').value;globalAccess=!!+$('#access').value;all=false;result='';view='home';break
+ case 'location':case 'product':case 'scan':mode=a;q='';lastRead='';all=false;result='';view='stock';break
+ case 'all':case 'branch':all=a==='all'&&online&&globalAccess;if(!all&&places[result]===2){result='';q=''}break
+ case 'search':return search($('#query').value)
+ case 'read':view='stock';return search(v)
+ case 'manual':view='stock';break
+ case 'pick':mode='product';result=+v;q=code(v);break
+ case 'new':case 'swap':start(a==='swap');break
+ case 'next':
+ if(step===1&&(!(Number(m.qty)>0)||!Number.isFinite(+m.qty)))msg='Escribe una cantidad mayor que cero.'
+ else if(step===2&&m.swap&&(!(Number(m.receive)>0)||!Number.isFinite(+m.receive)))msg='Indica cuántas unidades recibes.'
+ else if(step===2&&!m.lot.trim())msg='Escribe el lote de destino.'
+ else if(step===2&&!m.swap&&m.dest===m.origin&&m.lot.trim().toUpperCase()===rows[m.row][2])msg='Elige otra ubicación o lote de destino.'
+ else step++
+ break
+ case 'back':step--;break
+ case 'draft':case 'pending':
+ m.id??=Math.max(0,...queue.map(x=>x.id))+1
+ queue=[{...m,step,status:a==='draft'?0:1},...queue.filter(x=>x.id!==m.id)]
+ persist();view='queue';break
+ case 'edit':m={...d};step=d.status===3?0:d.step;if(d.status===3){m.previous=d.id;delete m.id}view='move';break
+ case 'accept':case 'reject':case 'retry':
+ if(online&&d.status===1){if(a==='retry')msg='Sin respuesta. Sigue pendiente. Reintenta con el mismo número.'
+ else d.status=a==='accept'?2:3;persist()}break
+ case 'catalog':case 'history':if(!Number.isInteger(result))result=0;view=a;break
+ case 'add':{
+ const bar=$('#extra').value.trim().toUpperCase()
+ if(!bar||bars.includes(bar)||products.some((_,i)=>code(i)===bar)||Object.hasOwn(places,bar)||codes.some(c=>c.bar===bar))msg='Código vacío o repetido. Revisa la etiqueta.'
+ else codes.push({p:result,bar})
+ break}
+ case 'remove':URL.revokeObjectURL(photo[result]);delete photo[result];break
+ default:view=a
+ }
+ render()
+}
+render()
+</script></html>
