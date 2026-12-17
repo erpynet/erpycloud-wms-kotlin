@@ -6,7 +6,7 @@ Repositorio de trabajo para diseñar y desarrollar el WMS Android. El estado act
 
 1. Leer [el plan funcional](docs/PLAN_WMS_ANDROID.md) y [la coordinación entre IA](docs/COORDINACION_IA.md).
 2. IA backend: ejecutar [encargo de login](docs/PROMPT_01_ENDPOINT_LOGIN.md) y publicar el contrato verificado.
-3. IA interfaz: ejecutar [encargo de usabilidad](docs/PROMPT_02_INTERFAZ_WMS.md), revisar [el mockup](prototype/MOCKUP_WMS_ANDROID.html) y entregar la matriz de necesidades de API.
+3. IA interfaz: ejecutar [el encargo completo con contexto](docs/PROMPT_FRONTEND_CONTEXTO_COMPLETO.md), revisar [el mockup](prototype/MOCKUP_WMS_ANDROID.html) y entregar la matriz de necesidades de API.
 4. Backend desarrolla los endpoints operativos necesarios según esa matriz y la evidencia activa del ERP. Interfaz integra únicamente contratos verificados.
 
 ## Estado y límites
