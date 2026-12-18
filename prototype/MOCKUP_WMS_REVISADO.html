@@ -85,10 +85,10 @@ function stock(){
  let h=title(mode==='scan'?'Escanear':'Consultar stock')
  if(mode!=='scan')h+=tabs([['product','Producto'],['location','Ubicación']],mode)
  h+=inputScan()
- if(mode==='location')h+=select('place','O elige una ubicación',[['','Seleccionar…'],...scope().map(l=>[l,locationName(l)])],result)
+ if(mode==='location')h+='<div id="locationMatches"></div>'
  if(mode!=='scan'&&globalAccess&&online)h+=tabs([['branch','Mi sucursal'],['all','Toda la empresa']],all?'all':'branch')
  if(loading)return h+'<p role="status">Buscando…</p>'
- if(result==='')return h+(msg?'':'<p class="sub">Prueba con PRD-001 o A-01-01 según la búsqueda.</p>')
+ if(result==='')return h+(msg||mode==='location'?'':'<p class="sub">Prueba con PRD-001 o A-01-01 según la búsqueda.</p>')
  if(Array.isArray(result))return h+'<h2>Elige el producto</h2>'+result.map(p=>btn('pick:'+p,products[p])).join('')
  if(mode==='location'){
  let list=rows.filter(r=>r[1]===result)
@@ -96,9 +96,20 @@ function stock(){
  }
  return h+'<h2>'+products[result]+'</h2><small>'+code(result)+' · '+units[result]+' · '+(online?'Consulta demo en línea':'Copia guardada')+'</small>'+
  totals[result].map((v,w)=>w===2&&!all?'':'<details><summary>Almacén '+stores[w]+stats(v)+'</summary>'+rows.filter(r=>r[0]==result&&places[r[1]]===w).map(r=>'<hr><b>'+r[1]+'</b><br>'+detail(r)).join('')+'</details>').join('')+
- '<details><summary>¿Qué cantidad puedo usar?</summary>El físico incluye lo reservado para otros pedidos. Consulta la columna Disponible.</details>'+btn('history','Historial de movimientos','queue')
+ btn('history','Ver kárdex','queue')+btn('catalog','Registrar código de barras','scan')
 }
 const detail=r=>'Lote '+r[2]+' · Vence '+r[3]+'<br><small>'+units[r[0]]+'</small>'+stats(r.slice(4))
+function showLocationMatches(){
+ const list=$('#locationMatches')
+ if(!list)return
+ const term=q.trim().toUpperCase()
+ const matches=term?scope().filter(l=>locationName(l).toUpperCase().includes(term)):[]
+ list.innerHTML=!term?'<p class="sub">Escribe parte del código o del nombre del almacén.</p>':
+ result!==''||loading?'':matches.length?
+ '<p class="sub" role="status">'+matches.length+' coincidencias'+(matches.length>8?' · Escribe más para acotar':'')+'</p>'+
+ matches.slice(0,8).map(l=>btn('choose-location:'+l,locationName(l))).join(''):
+ '<p class="sub" role="status">Sin coincidencias en este alcance.</p>'
+}
 function search(raw){
  clearTimeout(timer)
  q=raw.trim().toUpperCase()
@@ -137,7 +148,7 @@ function inbox(){
  return title('Bandeja')+(storage?'':'<p class="warn">Almacenamiento bloqueado. Solo se conserva esta sesión.</p>')+
  (queue.length?queue.map(d=>card('<b>'+(d.swap?'Intercambio':'Transferencia')+' · '+d.id+'</b><p class="'+['sub','warn','ok','bad'][d.status]+'">'+names[d.status]+'</p>'+
  (d.status?summary(d):locationName(d.origin))+
- (d.status===0?btn('edit:'+d.id,'Continuar borrador','next'):d.status===3?'<p>El lote ya no está disponible. Revisa el origen.</p>'+btn('edit:'+d.id,'Preparar corrección','back'):d.status===1&&online?'<details><summary>Simular envío</summary>'+btn('accept:'+d.id,'Simular confirmación','check')+btn('reject:'+d.id,'Simular rechazo')+btn('retry:'+d.id,'Simular corte de red')+'</details>':''))).join(''):card('Aún no hay operaciones. Aquí encontrarás tus borradores y envíos.'))
+ (d.status===3?'<p>El lote ya no está disponible.</p>':''))).join(''):card('Aún no hay operaciones.'))
 }
 const future=[
  ['Recibir mercadería','Compara el documento con producto, presentación, lote, vencimiento y cantidad recibida. Revisa diferencias antes de ingresar.'],
@@ -148,17 +159,22 @@ const future=[
  ['Auditoría','Revisa quién realizó cada operación, cuándo y desde qué equipo. Los intercambios muestran ambas referencias.']]
 function page(){
  switch(view){
- case 'login':return title('ERPyCloud WMS')+card('<h2>Acceso de demostración</h2><p>Operador demo · Empresa Demo</p>Datos ficticios. Sin conexión al ERP.'+btn('context','Entrar a la demo','next','primary'))
+ case 'login':return title('Iniciar sesión')+card(
+ '<p>Usa las credenciales ficticias <b>operador.demo</b> y <b>demo</b>.</p>'+
+ '<label>Usuario<input id="username" autocomplete="off" autocapitalize="none"></label>'+
+ '<label>Clave<input id="password" type="password" autocomplete="off"></label>'+
+ btn('sign-in','Iniciar sesión','next','primary'))
  case 'context':return title('Lugar de trabajo')+card('Empresa Demo · Sucursal Centro'+select('warehouse','Almacén',[[0,'Principal'],[1,'Anexo']],warehouse)+select('access','Permiso de consulta demo',[[1,'Empresa autorizada'],[0,'Solo mi sucursal']],+globalAccess)+btn('apply','Usar este almacén','check','primary'))
- case 'home':return '<small>Operador demo</small>'+title('¿Qué necesitas hacer?')+task('product','Consultar stock','Por producto o ubicación','box','primary')+task('scan','Escanear','Leer un código o escribirlo','scan')+task('new','Mover mercadería','Preparar una transferencia','move')+'<h2>Mi trabajo</h2>'+task('queue','Bandeja',queue.filter(d=>d.status===1).length+' pendientes de envío','queue')
+ case 'home':return '<small>Operador demo</small>'+title('¿Qué necesitas hacer?')+task('product','Consultar stock','Por producto o ubicación','box','primary')+task('scan','Escanear','Leer un código o escribirlo','scan')+task('catalog','Registrar código de barras','Asociar un código a un producto','box')+'<h2>Mi trabajo</h2>'+task('queue','Bandeja',queue.filter(d=>d.status===1).length+' pendientes de envío','queue')
  case 'stock':return stock()
  case 'camera':return title('Cámara simulada')+'<p>Elige una lectura de ejemplo.</p>'+(mode!=='location'?bars.map((b,i)=>btn('read:'+b,products[i],'scan')).join(''):'')+(mode!=='product'?scope().map(l=>btn('read:'+l,locationName(l),'scan')).join(''):'')+btn('read:???','Etiqueta dañada')+btn('manual','Sin permiso o poca luz · Escribir','back')
  case 'move':return move()
  case 'queue':return inbox()
- case 'more':return title('Más tareas')+btn('context','Lugar de trabajo','home')+'<h2>Próxima etapa · Demo</h2>'+btn('catalog','Códigos y fotos','scan')+btn('history','Historial (kárdex)','queue')+btn('swap','Intercambiar productos','move')+'<h2>Fases futuras</h2>'+future.map(([t,d])=>'<details><summary>'+t+'</summary>'+d+'</details>').join('')+btn('login','Salir de la demo','back')
+ case 'more':return title('Más tareas')+btn('context','Lugar de trabajo','home')+btn('catalog','Registrar código de barras','scan')+btn('history','Kárdex','queue')+'<h2>Fases futuras</h2>'+future.map(([t,d])=>'<details><summary>'+t+'</summary>'+d+'</details>').join('')+btn('login','Salir de la demo','back')
  case 'catalog':case 'history':{
  let p=Number.isInteger(result)?result:0
- let head=title(view==='catalog'?'Códigos y fotos':'Historial de movimientos')+select('item','Producto',products.map((t,i)=>[i,t]),p)
+ if(view==='history'&&!online)return title('Kárdex')+'<p class="warn" role="status">Estás sin conexión. Conéctate para consultar el kárdex.</p>'
+ let head=title(view==='catalog'?'Registrar código de barras':'Kárdex')+select('item','Producto',products.map((t,i)=>[i,t]),p)
  if(view==='history')return head+select('filter','Movimiento',['Todos','Entradas','Salidas'].map(t=>[t,t]),historyType)+(p===0?[['Entradas','16/12 · Anexo · +12 botellas'],['Salidas','17/12 · Principal · −4 botellas']].filter(([t])=>historyType==='Todos'||historyType===t).map(([t,d])=>card(t+' · '+d)).join(''):card('Sin movimientos en esta muestra.'))
  return head+card(units[p]+' · '+bars[p]+codes.filter(c=>c.p===p).map(c=>'<p>'+units[p]+' · '+esc(c.bar)+'</p>').join('')+field('extra','Otro código para esta presentación')+btn('add','Asociar en esta sesión','scan','primary'))+card('<label>Foto local de esta sesión<input id="photo" type="file" accept="image/*" capture="environment"></label>'+(photo[p]?'<img alt="Vista previa" src="'+photo[p]+'">'+btn('remove','Quitar foto'):'Sin foto'))
  }
@@ -167,7 +183,8 @@ function page(){
 function render(){
  const inside=!['login','context'].includes(view)
  $('header').innerHTML='<div><em>DEMO</em> · Empresa Demo<br>Centro · Almacén '+stores[warehouse]+'</div>'+btn('net',online?'● En línea':'○ Sin conexión')
- $('main').innerHTML=(inside?notices():'')+page()+'<div role="alert"></div>'
+ $('main').innerHTML=(inside&&view!=='history'?notices():'')+page()+'<div role="alert"></div>'
+ showLocationMatches()
  $('nav').innerHTML=inside?[['home','Inicio'],['scan','Escanear'],['queue','Bandeja'],['more','Más']].map(([a,t])=>btn(a,t,a,view===a?'active':'')).join(''):''
  $('nav').hidden=!inside
  const f=$('#query')
@@ -188,13 +205,13 @@ document.oninput=e=>{
  if(['lot','qty','receive'].includes(id))m[id]=value
  if(id==='query'){q=value;result='';clearTimeout(timer);loading=false;msg=''
  const input=e.target,pos=input.selectionStart
- if($('main h2, main details, main article, main .warn[role=alert], main [role=status]')){render();$('#query').setSelectionRange(pos,pos)}}
+ if($('main h2, main details, main article, main .warn[role=alert], main > [role=status]')){render();$('#query').setSelectionRange(pos,pos)}
+ else showLocationMatches()}
 }
 document.onchange=e=>{
  const {id,value,files}=e.target
  msg=''
  switch(id){
- case 'place':if(value)return search(value);result='';q='';break
  case 'origin':m.origin=value;resetRow(rows.indexOf(source()[0]));break
  case 'row':resetRow(value);break
  case 'b':m.b=+value;m.receive='';m.lot='';break
@@ -206,6 +223,10 @@ document.onchange=e=>{
  }render()
 }
 document.onkeydown=e=>{
+ if(e.key==='Enter'&&['username','password'].includes(e.target.id)){
+ e.preventDefault();if(!e.repeat)act('sign-in')
+ return
+ }
  if(e.key==='Enter'&&['query','extra'].includes(e.target.id)){
  e.preventDefault();if(!e.repeat)act(e.target.id==='query'?'search':'add')
  }}
@@ -214,15 +235,20 @@ function act(action){
  clearTimeout(timer);loading=false;msg=''
  const [a,v]=action.split(':'),d=queue.find(x=>x.id==v)
  switch(a){
+ case 'sign-in':
+ if($('#username').value.trim()==='operador.demo'&&$('#password').value==='demo')view='context'
+ else msg='Revisa el usuario y la clave de demostración.'
+ break
  case 'net':online=!online;if(!online){all=false;if(places[result]===2){q='';result=''}}break
  case 'apply':warehouse=+$('#warehouse').value;globalAccess=!!+$('#access').value;all=false;result='';view='home';break
  case 'location':case 'product':case 'scan':mode=a;q='';lastRead='';all=false;result='';view='stock';break
  case 'all':case 'branch':all=a==='all'&&online&&globalAccess;if(!all&&places[result]===2){result='';q=''}break
  case 'search':return search($('#query').value)
+ case 'choose-location':return search(v)
  case 'read':view='stock';return search(v)
  case 'manual':view='stock';break
  case 'pick':mode='product';result=+v;q=code(v);break
- case 'new':case 'swap':start(a==='swap');break
+ case 'new':case 'swap':break
  case 'next':
  if(step===1&&(!(Number(m.qty)>0)||!Number.isFinite(+m.qty)))msg='Escribe una cantidad mayor que cero.'
  else if(step===2&&m.swap&&(!(Number(m.receive)>0)||!Number.isFinite(+m.receive)))msg='Indica cuántas unidades recibes.'
@@ -235,7 +261,7 @@ function act(action){
  m.id??=Math.max(0,...queue.map(x=>x.id))+1
  queue=[{...m,step,status:a==='draft'?0:1},...queue.filter(x=>x.id!==m.id)]
  persist();view='queue';break
- case 'edit':m={...d};step=d.status===3?0:d.step;if(d.status===3){m.previous=d.id;delete m.id}view='move';break
+ case 'edit':break
  case 'accept':case 'reject':case 'retry':
  if(online&&d.status===1){if(a==='retry')msg='Sin respuesta. Sigue pendiente. Reintenta con el mismo número.'
  else d.status=a==='accept'?2:3;persist()}break
@@ -243,7 +269,7 @@ function act(action){
  case 'add':{
  const bar=$('#extra').value.trim().toUpperCase()
  if(!bar||bars.includes(bar)||products.some((_,i)=>code(i)===bar)||Object.hasOwn(places,bar)||codes.some(c=>c.bar===bar))msg='Código vacío o repetido. Revisa la etiqueta.'
- else codes.push({p:result,bar})
+ else {codes.push({p:result,bar});msg='Código asociado en esta demostración.'}
  break}
  case 'remove':URL.revokeObjectURL(photo[result]);delete photo[result];break
  default:view=a
